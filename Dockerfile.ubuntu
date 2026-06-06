@@ -1,0 +1,20 @@
+FROM getlantern/lantern-headless:latest AS lantern
+
+FROM ubuntu:24.04
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    bash curl iptables redsocks \
+    coreutils ca-certificates dos2unix socat \
+  && rm -rf /var/lib/apt/lists/*
+
+COPY --from=lantern /lantern-headless /usr/local/bin/lantern-headless
+RUN chmod +x /usr/local/bin/lantern-headless
+
+WORKDIR /app
+COPY *.sh /app/
+RUN dos2unix /app/*.sh && chmod +x /app/*.sh
+
+HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
+  CMD curl -s --socks5 127.0.0.1:40000 https://checkip.amazonaws.com >/dev/null 2>&1 || exit 1
+
+ENTRYPOINT ["/bin/bash"]
