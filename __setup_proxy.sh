@@ -80,6 +80,12 @@ setup_iptables() {
     iptables -t nat -A OUTPUT -p udp --dport 53 -j RETURN
     iptables -t nat -A OUTPUT -p udp --dport 50000 -j RETURN
     iptables -t nat -A OUTPUT -p udp --dport 40000 -j RETURN
+    # Lantern's own outgoing proxy connections must NOT be redirected back to redsocks
+    # or we create a circular dependency: Lantern→target → iptables→redsocks→Lantern→…
+    if [ -n "$lantern_pid" ] && kill -0 "$lantern_pid" 2>/dev/null; then
+        iptables -t nat -A OUTPUT -p tcp -m owner --pid-owner "$lantern_pid" -j RETURN 2>/dev/null || \
+        log "[WARN] Could not add --pid-owner bypass for Lantern PID $lantern_pid"
+    fi
     iptables -t nat -A OUTPUT -p tcp -j REDIRECT --to-ports 50000
     log "[OK] iptables rules applied — all outbound traffic will go through Lantern"
 }
@@ -119,6 +125,9 @@ func_set_proxy() {
 func_global_monitor() {
     while true; do
         log "[RESTART] Shutting down old Lantern and Redsocks processes..."
+        # Flush iptables first so the new Lantern instance's DoH traffic isn't
+        # circularly redirected before fresh rules with its PID are applied
+        iptables -t nat -F 2>/dev/null || true
         pkill -f lantern-headless || true
         pkill -f redsocks || true
         pkill -f socat || true
