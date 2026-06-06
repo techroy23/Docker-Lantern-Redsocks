@@ -21,15 +21,16 @@ func_start_lantern() {
 
     LANTERN_DATA="${LANTERN_DATA:-/tmp/lantern}"
     mkdir -p "$LANTERN_DATA"
+    chown -R lantern:lantern "$LANTERN_DATA" 2>/dev/null || true
 
     if [ "$SHOW_LOGS" = "true" ]; then
-        lantern-headless --data-path "$LANTERN_DATA" start \
-            --socks-proxy-addr "127.0.0.1:40000" \
-            --http-proxy-addr "127.0.0.1:40002" &
+        su -s /bin/bash lantern -c "lantern-headless --data-path '$LANTERN_DATA' start \
+            --socks-proxy-addr '127.0.0.1:40000' \
+            --http-proxy-addr '127.0.0.1:40002'" &
     else
-        lantern-headless --data-path "$LANTERN_DATA" start \
-            --socks-proxy-addr "127.0.0.1:40000" \
-            --http-proxy-addr "127.0.0.1:40002" >/dev/null 2>&1 &
+        su -s /bin/bash lantern -c "lantern-headless --data-path '$LANTERN_DATA' start \
+            --socks-proxy-addr '127.0.0.1:40000' \
+            --http-proxy-addr '127.0.0.1:40002' >/dev/null 2>&1" &
     fi
     lantern_pid=$!
 }
@@ -82,10 +83,10 @@ setup_iptables() {
     iptables -t nat -A OUTPUT -p udp --dport 40000 -j RETURN
     # Lantern's own outgoing proxy connections must NOT be redirected back to redsocks
     # or we create a circular dependency: Lantern→target → iptables→redsocks→Lantern→…
-    if [ -n "$lantern_pid" ] && kill -0 "$lantern_pid" 2>/dev/null; then
-        iptables -t nat -A OUTPUT -p tcp -m owner --pid-owner "$lantern_pid" -j RETURN 2>/dev/null || \
-        log "[WARN] Could not add --pid-owner bypass for Lantern PID $lantern_pid"
-    fi
+    # Using --uid-owner (dedicated 'lantern' user) instead of --pid-owner because
+    # --pid-owner requires the xt_owner PID match which is often unavailable in Docker.
+    iptables -t nat -A OUTPUT -p tcp -m owner --uid-owner lantern -j RETURN 2>/dev/null || \
+    log "[WARN] Could not add --uid-owner bypass for user 'lantern' (iptables owner module may be missing)"
     iptables -t nat -A OUTPUT -p tcp -j REDIRECT --to-ports 50000
     log "[OK] iptables rules applied — all outbound traffic will go through Lantern"
 }

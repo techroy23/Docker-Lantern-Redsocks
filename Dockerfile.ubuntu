@@ -5,7 +5,8 @@ FROM ubuntu:24.04
 RUN apt-get update && apt-get install -y --no-install-recommends \
     bash curl iptables redsocks \
     coreutils ca-certificates dos2unix socat \
-  && rm -rf /var/lib/apt/lists/*
+  && rm -rf /var/lib/apt/lists/* \
+  && useradd -r -s /usr/sbin/nologin -d /tmp/lantern lantern
 
 COPY --from=lantern /lantern-headless /usr/local/bin/lantern-headless
 RUN chmod +x /usr/local/bin/lantern-headless
