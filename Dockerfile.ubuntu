@@ -16,6 +16,6 @@ COPY *.sh /app/
 RUN dos2unix /app/*.sh && chmod +x /app/*.sh
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
-  CMD curl -s --socks5 127.0.0.1:40000 https://checkip.amazonaws.com >/dev/null 2>&1 || exit 1
+  CMD timeout 3 bash -c 'echo >/dev/tcp/127.0.0.1/40000' 2>/dev/null || exit 1
 
 ENTRYPOINT ["/bin/bash"]
